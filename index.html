@@ -1,0 +1,311 @@
+I am uploading my timetable. Please convert this data into a fully functional, interactive HTML App using the specific template provided below.
+
+**Instructions:**
+
+1. **Analyze my uploaded timetable:** Extract the schedule for the Teacher (me) and the Class (if available).
+2. **Data Formatting:**
+* **Time:** Convert all times to 24-hour format strings (e.g., "0730", "1400").
+* **Duration:** Calculate duration in 30-minute blocks (e.g., 1 hour = `2`, 30 mins = `1`, 2 hours = `4`).
+* **Subject:** Use the subject names from my file.
+* **Type/Color:** Map my subjects to these color keys in the code:
+* `teal`: Math, Science, or primary classes.
+* `orange`: English, Mother Tongue, Social Studies.
+* `pink`: PE, Art, Music, CCE.
+* `duty`: Duties, recesses, breaks.
+* `admin`: Staff meetings, admin time.
+
+
+
+
+3. **Code Generation:**
+* Use the **exact code structure below**.
+* **DO NOT** change the CSS, layout, or logic.
+* **ONLY** replace the contents of `const teacherScheduleData` and `const classScheduleData` with my extracted data.
+* Output the single, self-contained `index.html` file.
+
+
+
+**The Code Template:**
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Timetable App</title>
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Century Gothic', 'Poppins', sans-serif; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #0F172A; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+        @keyframes pulse-glow {
+            0%, 100% { box-shadow: 0 0 5px #EF4444; }
+            50% { box-shadow: 0 0 10px #EF4444, 0 0 2px #EF4444; }
+        }
+        .time-indicator { animation: pulse-glow 2s infinite; }
+    </style>
+</head>
+<body class="bg-[#0F172A] text-[#F1F5F9]">
+    <div id="root"></div>
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- ICONS ---
+        const Icon = ({ children, size = 16, className = "" }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>{children}</svg>
+        );
+        const MapPin = (props) => <Icon {...props}><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></Icon>;
+        const Clock = (props) => <Icon {...props}><circle cx="12" cy="12" r="10" /><polyline points="12 6 12 12 16 14" /></Icon>;
+        const Coffee = (props) => <Icon {...props}><path d="M17 8h1a4 4 0 1 1 0 8h-1" /><path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4 4Z" /><line x1="6" x2="6" y1="2" y2="4" /><line x1="10" x2="10" y1="2" y2="4" /><line x1="14" x2="14" y1="2" y2="4" /></Icon>;
+        const Users = (props) => <Icon {...props}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /><circle cx="9" cy="7" r="4" /><path d="M22 21v-2a4 4 0 0 0-3-3.87" /><path d="M16 3.13a4 4 0 0 1 0 7.75" /></Icon>;
+        const User = (props) => <Icon {...props}><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></Icon>;
+        const Search = (props) => <Icon {...props}><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></Icon>;
+        const X = (props) => <Icon {...props}><path d="M18 6 6 18" /><path d="m6 6 12 12" /></Icon>;
+        const FileText = (props) => <Icon {...props}><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z" /><polyline points="14 2 14 8 20 8" /><line x1="16" x2="8" y1="13" y2="13" /><line x1="16" x2="8" y1="17" y2="17" /><line x1="10" x2="8" y1="9" y2="9" /></Icon>;
+        const ChevronRight = (props) => <Icon {...props}><path d="m9 18 6-6-6-6"/></Icon>;
+
+        const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+        // --- NOTE MODAL ---
+        const NoteModal = ({ isOpen, onClose, event, note, onSave }) => {
+            const [text, setText] = useState(note || '');
+            useEffect(() => { if (isOpen) setText(note || ''); }, [isOpen, note]);
+            if (!isOpen) return null;
+            return (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+                    <div className="bg-[#1E293B] border border-slate-600 rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in duration-200">
+                        <div className="p-4 border-b border-slate-700 flex justify-between items-center bg-[#0F172A]">
+                            <h3 className="font-bold text-lg text-[#F1F5F9] flex items-center gap-2"><FileText size={18} className="text-[#0D9488]" /> Notes for {event.subject}</h3>
+                            <button onClick={onClose} className="text-slate-400 hover:text-white transition-colors"><X size={20} /></button>
+                        </div>
+                        <div className="p-4">
+                            <p className="text-xs text-slate-400 mb-2 font-mono">{DAYS.find(d => d === event.day)}, {event.start}</p>
+                            <textarea value={text} onChange={(e) => setText(e.target.value)} className="w-full h-32 bg-[#0F172A] border border-slate-600 rounded-lg p-3 text-sm text-slate-200 focus:ring-2 focus:ring-[#0D9488] outline-none resize-none" placeholder="Add notes..." autoFocus />
+                        </div>
+                        <div className="p-4 bg-[#0F172A]/50 border-t border-slate-700 flex justify-end gap-2">
+                            <button onClick={onClose} className="px-4 py-2 rounded-lg text-sm font-medium text-slate-400 hover:text-white hover:bg-slate-700">Cancel</button>
+                            <button onClick={() => { onSave(text); onClose(); }} className="px-4 py-2 rounded-lg text-sm font-medium bg-[#0D9488] text-white hover:bg-[#0F766E]">Save Note</button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        // --- APP COMPONENT ---
+        const App = () => {
+            const [isTeacherView, setIsTeacherView] = useState(true);
+            const [currentTime, setCurrentTime] = useState(new Date());
+            const [searchQuery, setSearchQuery] = useState('');
+            const [notes, setNotes] = useState(() => { const saved = localStorage.getItem('timetable_notes'); return saved ? JSON.parse(saved) : {}; });
+            const [modalData, setModalData] = useState({ isOpen: false, event: null });
+
+            useEffect(() => { const timer = setInterval(() => setCurrentTime(new Date()), 60000); return () => clearInterval(timer); }, []);
+            useEffect(() => { localStorage.setItem('timetable_notes', JSON.stringify(notes)); }, [notes]);
+
+            // --- DATA TO BE REPLACED BY AI ---
+            const teacherScheduleData = {
+                // EXAMPLE FORMAT (AI MUST POPULATE THIS):
+                // Mon: [{ start: '0900', duration: 2, subject: 'Math', type: 'teal', venue: 'Class 6A' }],
+                Mon: [], Tue: [], Wed: [], Thu: [], Fri: []
+            };
+
+            const classScheduleData = {
+                // EXAMPLE FORMAT (AI MUST POPULATE THIS):
+                // Mon: [{ start: '0800', duration: 2, subject: 'English', type: 'orange' }],
+                Mon: [], Tue: [], Wed: [], Thu: [], Fri: []
+            };
+
+            const scheduleData = isTeacherView ? teacherScheduleData : classScheduleData;
+            
+            // --- LOGIC ---
+            const timeStart = 7 * 60 + 30; // 07:30
+            const timeEnd = isTeacherView ? (16 * 60 + 30) : (14 * 60); // 16:30 for Teacher, 14:00 for Class
+            const totalDuration = timeEnd - timeStart;
+            const timeSlots = [];
+            let tempTime = timeStart;
+            while (tempTime <= timeEnd) {
+                const hours = Math.floor(tempTime / 60);
+                const minutes = tempTime % 60;
+                timeSlots.push(`${hours.toString().padStart(2, '0')}${minutes.toString().padStart(2, '0')}`);
+                tempTime += 30;
+            }
+
+            const getIndicatorPosition = () => {
+                const now = currentTime;
+                const currentMinutes = now.getHours() * 60 + now.getMinutes();
+                if (currentMinutes < timeStart || currentMinutes > timeEnd) return -1;
+                return ((currentMinutes - timeStart) / totalDuration) * 100;
+            };
+            const indicatorPos = getIndicatorPosition();
+
+            const getCurrentAndNext = () => {
+                const now = currentTime;
+                const currentDayName = DAYS[now.getDay()];
+                const currentMinutes = now.getHours() * 60 + now.getMinutes();
+                if (!scheduleData[currentDayName]) return { current: null, next: null, isSchoolOver: true };
+                const dayEvents = scheduleData[currentDayName];
+                const currentEvent = dayEvents.find(e => {
+                    const startMins = parseInt(e.start.substring(0, 2)) * 60 + parseInt(e.start.substring(2, 4));
+                    const endMins = startMins + (e.duration * 30);
+                    return currentMinutes >= startMins && currentMinutes < endMins;
+                });
+                const nextEvent = dayEvents.find(e => {
+                    const startMins = parseInt(e.start.substring(0, 2)) * 60 + parseInt(e.start.substring(2, 4));
+                    return startMins > currentMinutes;
+                });
+                return { current: currentEvent, next: nextEvent, isSchoolOver: false };
+            };
+            const status = getCurrentAndNext();
+
+            const openNoteModal = (event, day) => {
+                const noteId = `${day}-${event.start}-${event.subject}`;
+                setModalData({ isOpen: true, event: { ...event, day, id: noteId } });
+            };
+            const saveNote = (text) => setNotes(prev => ({ ...prev, [modalData.event.id]: text }));
+
+            const getStyle = (type, isDimmed) => {
+                let baseStyle = "";
+                switch(type) {
+                    case 'teal': baseStyle = 'bg-[#0D9488] text-white border-[#0F766E]'; break;
+                    case 'pink': baseStyle = 'bg-[#BE185D] text-white border-[#9D174D]'; break;
+                    case 'orange': baseStyle = 'bg-[#D97706] text-white border-[#B45309]'; break;
+                    case 'duty': baseStyle = 'bg-[#D97706] text-white border-[#B45309]'; break;
+                    case 'duty-alert': baseStyle = 'bg-[#B45309] text-white border-[#92400E] animate-pulse'; break;
+                    case 'admin': baseStyle = 'bg-[#475569] text-slate-100 border-[#334155]'; break;
+                    default: baseStyle = 'bg-[#1E293B] text-slate-400';
+                }
+                return isDimmed ? `${baseStyle} opacity-20 grayscale` : baseStyle;
+            };
+
+            const formatTime = (timeStr, durationSlots = 0) => {
+                const totalMinutes = (parseInt(timeStr.substring(0, 2)) * 60) + parseInt(timeStr.substring(2, 4));
+                const endMinutes = totalMinutes + (durationSlots * 30);
+                const format = (mins) => {
+                    const h = Math.floor(mins / 60);
+                    const m = mins % 60;
+                    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+                };
+                if (durationSlots === 0) return format(totalMinutes);
+                return `${format(totalMinutes)} - ${format(endMinutes)}`;
+            };
+
+            return (
+                <div className="min-h-screen bg-[#0F172A] text-[#F1F5F9] font-sans flex flex-col overflow-hidden pb-6">
+                    <div className="flex flex-col gap-4 border-b border-[#0D9488]/30 p-4 bg-[#0F172A] shadow-md z-30">
+                        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                            <div>
+                                <h1 className="text-2xl font-bold tracking-tight flex items-center gap-3">
+                                    {isTeacherView ? 'Teacher View' : 'Class View'}
+                                    <span className={`text-xs px-2 py-1 rounded-full border ${isTeacherView ? 'border-[#0D9488] text-[#0D9488]' : 'border-[#BE185D] text-[#BE185D]'}`}>{isTeacherView ? 'Teacher' : 'Student'}</span>
+                                </h1>
+                                <p className="text-slate-400 text-xs mt-1 font-mono">{currentTime.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                            </div>
+                            <div className="flex flex-col md:flex-row gap-3 w-full md:w-auto">
+                                <div className="relative group w-full md:w-64">
+                                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none"><Search size={14} className="text-slate-500" /></div>
+                                    <input type="text" placeholder="Search..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="bg-[#1E293B] border border-slate-700 text-slate-200 text-sm rounded-lg block w-full pl-10 p-2 outline-none" />
+                                </div>
+                                <button onClick={() => setIsTeacherView(!isTeacherView)} className="flex items-center justify-center gap-2 px-4 py-2 bg-[#0D9488] hover:bg-[#0F766E] text-white rounded-lg shadow-lg text-xs font-medium">{isTeacherView ? <Users size={14} /> : <User size={14} />} Switch View</button>
+                            </div>
+                        </div>
+
+                        {!status.isSchoolOver && (status.current || status.next) && (
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div className="bg-gradient-to-r from-[#1E293B] to-[#0F172A] border-l-4 border-[#BE185D] rounded-r-lg p-3 shadow-lg flex items-center justify-between">
+                                    <div>
+                                        <div className="text-[#BE185D] text-[10px] font-bold uppercase tracking-wider mb-1 flex items-center gap-1">Happening Now</div>
+                                        {status.current ? (<div><h2 className="text-xl font-bold text-white leading-none">{status.current.subject}</h2><p className="text-slate-400 text-xs mt-1">Ends at {formatTime(status.current.start, status.current.duration).split(' - ')[1]}</p></div>) : (<span className="text-slate-400 italic">Free Period / Break</span>)}
+                                    </div>
+                                    <Clock size={40} className="text-[#BE185D]/20" />
+                                </div>
+                                <div className="bg-[#1E293B]/50 border-l-4 border-[#0D9488] rounded-r-lg p-3 flex items-center justify-between">
+                                    <div>
+                                        <div className="text-[#0D9488] text-[10px] font-bold uppercase tracking-wider mb-1 flex items-center gap-1">Next Up <ChevronRight size={10} /></div>
+                                        {status.next ? (<div><h2 className="text-lg font-bold text-slate-200 leading-none">{status.next.subject}</h2><p className="text-slate-500 text-xs mt-1">Starts at {formatTime(status.next.start)}</p></div>) : (<span className="text-slate-500 italic">End of Day 🎉</span>)}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="md:hidden flex-1 overflow-y-auto p-4 space-y-6 pb-20">
+                        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((day) => {
+                            const events = scheduleData[day] || [];
+                            if (events.length === 0) return null;
+                            return (
+                                <div key={day} className="space-y-3">
+                                    <h2 className={`text-lg font-bold sticky top-0 bg-[#0F172A]/95 py-2 backdrop-blur-sm z-10 border-b border-slate-800 ${day === DAYS[currentTime.getDay()] ? 'text-[#0D9488]' : 'text-slate-400'}`}>{day}</h2>
+                                    {events.map((event, i) => {
+                                        const isDimmed = searchQuery && !event.subject.toLowerCase().includes(searchQuery.toLowerCase());
+                                        return (
+                                            <div key={i} onClick={() => openNoteModal(event, day)} className={`rounded-lg p-4 flex items-center shadow-lg border-l-[6px] relative overflow-hidden active:scale-95 ${getStyle(event.type, isDimmed)}`}>
+                                                <div className="relative z-10 flex-1 grid grid-cols-[1fr_auto] gap-2">
+                                                    <div className="flex flex-col justify-center">
+                                                        <div className="font-mono text-xs opacity-90 bg-black/30 px-2 py-0.5 rounded text-white font-semibold w-fit mb-1">{formatTime(event.start, event.duration)}</div>
+                                                        <span className="font-bold text-lg leading-tight">{event.subject}</span>
+                                                        {event.venue && <div className="text-xs opacity-90 mt-1 flex items-center gap-1"><MapPin size={10} /> {event.venue}</div>}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            );
+                        })}
+                    </div>
+
+                    <div className="hidden md:flex flex-1 overflow-auto rounded-xl border border-slate-700/50 bg-[#1E293B]/50 shadow-2xl relative mx-4 mb-4">
+                        <div className="w-full min-w-[1400px] h-full flex flex-col relative">
+                            <div className="flex border-b border-slate-700 bg-[#0F172A] sticky top-0 z-20">
+                                <div className="w-24 shrink-0 p-3 font-bold text-slate-400 border-r border-slate-700 flex items-center justify-center bg-[#0F172A] z-20 sticky left-0 shadow-lg">Day</div>
+                                {timeSlots.map((time) => (<div key={time} className="flex-1 min-w-[40px] p-2 text-center border-r border-slate-700/50 text-xs text-[#0D9488] font-mono">{time}</div>))}
+                            </div>
+                            {indicatorPos !== -1 && (<div className="absolute top-10 bottom-0 w-[2px] bg-red-500 z-30 time-indicator pointer-events-none" style={{ left: `calc(6rem + (100% - 6rem) * ${indicatorPos / 100})` }}><div className="absolute -top-1.5 -left-1.5 w-4 h-4 bg-red-500 rounded-full shadow-lg border-2 border-[#0F172A]"></div></div>)}
+                            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].map((day) => {
+                                const dayEvents = scheduleData[day] || [];
+                                const isToday = day === DAYS[currentTime.getDay()];
+                                return (
+                                    <div key={day} className={`flex flex-1 border-b border-slate-700/50 relative transition-colors group ${isToday ? 'bg-[#1E293B]/80' : 'hover:bg-[#1E293B]/30'}`}>
+                                        <div className={`w-24 shrink-0 p-4 font-bold text-lg border-r border-slate-700 bg-[#0F172A] flex flex-col items-center justify-center sticky left-0 z-10 shadow-lg ${isToday ? 'text-[#0D9488]' : 'text-slate-200'}`}>{day}</div>
+                                        <div className="flex-1 flex relative">
+                                            {timeSlots.map((t, i) => (<div key={i} className="flex-1 min-w-[40px] border-r border-slate-700/20 h-full"></div>))}
+                                            {dayEvents.map((event, i) => {
+                                                const startIndex = timeSlots.indexOf(event.start);
+                                                if (startIndex === -1) return null;
+                                                const widthPercent = (event.duration / timeSlots.length) * 100;
+                                                const leftPercent = (startIndex / timeSlots.length) * 100;
+                                                const isDimmed = searchQuery && !event.subject.toLowerCase().includes(searchQuery.toLowerCase());
+                                                return (
+                                                    <div key={i} onClick={() => openNoteModal(event, day)} className={`absolute top-1 bottom-1 rounded-md flex flex-col justify-center items-center text-center shadow-md overflow-hidden hover:scale-[1.02] hover:z-20 transition-all cursor-pointer border-l-4 leading-none ${getStyle(event.type, isDimmed)}`} style={{ left: `${leftPercent}%`, marginLeft: '2px', width: `calc(${widthPercent}% - 4px)` }}>
+                                                        <div className="flex flex-col items-center justify-center w-full h-full relative">
+                                                            <span className="font-bold text-[10px] md:text-xs leading-tight">{event.subject}</span>
+                                                            {event.venue && <div className="text-[9px] opacity-90 mt-0.5">{event.venue}</div>}
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                    <NoteModal isOpen={modalData.isOpen} onClose={() => setModalData({ ...modalData, isOpen: false })} event={modalData.event || {}} note={modalData.event ? notes[modalData.event.id] : ''} onSave={saveNote} />
+                </div>
+            );
+        };
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
+
+```
